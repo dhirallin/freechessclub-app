@@ -2686,8 +2686,11 @@ function handleMiscMessage(data: any) {
       mexamineGame = game; // Stores the game in case a 'mexamine' is about to be issued.
       if(game === games.focused)
         stopEngine();
-      else
+      else {
         game.engineRunning = false;
+        if(game.linkedGame)
+          game.linkedGame.engineRunning = false;
+      }
       cleanupGame(game);
     }
 
@@ -9318,7 +9321,10 @@ function showAnalysis() {
   for(let i = 0; i < settings.engineLines; i++)
     $('#engine-pvs').append('<li>&nbsp;</li>');
   $('#engine-pvs').css('white-space', (settings.engineLines === 1 ? 'normal' : 'nowrap'));
-  games.focused.analyzing = true;
+  game.analyzing = true;
+  if(game.linkedGame)
+    game.linkedGame.analyzing = true;
+
   $('#left-panel-bottom').addClass('analyzing');
 
   const defaultTab = game.history?.length() || game.movelistRequested ? 'eval-graph-tab' : 'engine-tab';
@@ -9332,17 +9338,20 @@ function showAnalysis() {
 
 
 function hideAnalysis() {
-  removeAutoShape(games.focused, prevBestMoveBrush);
+  const game = games.focused;
+  removeAutoShape(game, prevBestMoveBrush);
   stopEngine();
   stopEvalEngine();
-  removeMoveRatingIcon(games.focused);
+  removeMoveRatingIcon(game);
   closeLeftBottomTab($('#engine-tab'));
   closeLeftBottomTab($('#eval-graph-tab'));
-  games.focused.analyzing = false;
+  game.analyzing = false;
+  if(game.linkedGame)
+    game.linkedGame.analyzing = false;
   hideShowAnalyzeButton();
   $('#left-panel-bottom').removeClass('analyzing');
   hideShowStatusPanel();
-  games.focused.currentStatusTab = null;
+  game.currentStatusTab = null;
 }
 
 function initAnalysis(game: Game) {
@@ -9412,9 +9421,13 @@ function startEngine() {
     }
 
     game.engineRunning = true;
+    if(game.linkedGame)
+      game.linkedGame.engineRunning = true;
   }
   else {
     game.engineRunning = false;
+    if(game.linkedGame)
+      game.linkedGame.engineRunning = false;
     $('#start-engine').prop('checked', false);
   }
 }
@@ -9440,6 +9453,8 @@ function stopEngine(temporary = false) {
     if(!temporary) {
       game.element.find('.eval-bar').hide();
       game.engineRunning = false;
+      if(game.linkedGame)
+        game.linkedGame.engineRunning = false;
       setPanelSizes();
     }
   }
