@@ -3657,50 +3657,8 @@ export function movePiece(source: any, target: any, metadata: any, pieceRole?: s
 
     showExplorerOrGameTab();
 
-    if(game.linkedGame && !linkedMove) {
-      const linkedGame = game.linkedGame;
-      const currMove = game.history.current();
-      let equivLinkedMove: any;
-      if(linkedGame.premoves.length) 
-        equivLinkedMove = findEquivalentLinkedMove(prevHEntry.fen, linkedGame.premoves[linkedGame.premoves.length - 1].fen, parsedMove.move, false);
-      if(!equivLinkedMove)
-        equivLinkedMove = findEquivalentLinkedMove(prevHEntry.fen, linkedGame.history.current().fen, parsedMove.move, true);
-      if(equivLinkedMove) { 
-        let pieceMoved = false;
-        if(ChessHelper.isMatchingFenSquares(prevHEntry.fen, linkedGame.history.current().fen, equivLinkedMove.to)) {         
-          pieceMoved = movePiece(equivLinkedMove.from, equivLinkedMove.to, null, equivLinkedMove.piece, equivLinkedMove.promotion, linkedGame, true);
-          const currLinkedMove = game.linkedGame.history.current();
-          currMove.linkAnchor = currLinkedMove;
-
-          if(pieceMoved) {
-            const first = findFirstLinkedUnassignedPremove(game);
-            if(first) {             
-              let mv = currMove;
-              while(mv) {
-                if(mv.linkPremoveUnassigned)
-                  mv.linkAnchor = currLinkedMove;   
-                
-                if(mv === first) 
-                  break;
-
-                mv = mv.prev;
-              }
-
-              first.linkPremoveUnassigned = false;
-              first.linkAnchor = currLinkedMove;
-
-              currMove.linkPremoveUnassigned = true;
-            }
-            currLinkedMove.linkAnchor = first || game.history.current();   
-          }
-        }
-        if(!pieceMoved) {
-          game.history.current().linkPremove = true;
-          game.history.current().linkPremoveUnassigned = true;
-          addPremove(linkedGame, equivLinkedMove, currMove);
-        }
-      }
-    }
+    if(game.linkedGame && !linkedMove) 
+      playLinkedMove(game);
   }
 
   return true;
@@ -3827,41 +3785,11 @@ function playPremove(game: Game) {
         const move = premove.move;
 
         if(game.linkedGame) {
-          let pieceMoved = false;
-          if(ChessHelper.isMatchingFenSquares(game.history.current().fen, premove.linkedMove.prev.fen, move.to)) {         
-            pieceMoved = movePiece(move.from || ChessHelper.shortToLongPieceName(move.piece), move.to, null, move.piece, move.promotion, game, !!game.linkedGame, true);
-            if(pieceMoved) {
-              const currMove = game.history.current();
-              let linkedMove = game.linkedGame.history.current();
-              const first = findFirstLinkedUnassignedPremove(game.linkedGame);
-              const currLinkedMove = game.linkedGame.history.current();
-
-              if(first) {
-                let linked = currLinkedMove;
-                while(linked) {
-                  if(linked.linkPremoveUnassigned)
-                    linked.linkAnchor = currMove;   
-                  
-                  if(linked === first) 
-                    break;
-
-                  linked = linked.prev;
-                }
-                first.linkPremoveUnassigned = false;
-              }
-
-              currLinkedMove.linkAnchor = currMove;
-              currMove.linkAnchor = first || currLinkedMove;  
-
-              premove.linkedMove.linkPremove = false;
-
-              updateBoard(game, false, true, true);
-            }        
-          }
+          const pieceMoved = playLinkedPremove(game, premove);
           if(!pieceMoved)
             game.premoves.splice(premoveIndex, 0, premove);
         }
-        else 
+        else
           movePiece(move.from || ChessHelper.shortToLongPieceName(move.piece), move.to, null, move.piece, move.promotion, game, !!game.linkedGame, true);
 
         if(!game.premoves.length) {
@@ -4868,7 +4796,7 @@ export function gotoMove(to: HEntry, playSound = false, game = games.focused, li
     updateSetupBoard(game);
 }
 
-export function gotoLinkedMove(to: HEntry) {
+function gotoLinkedMove(to: HEntry) {
   let findNextEntry = (item: HEntry, target: HEntry) => {
     let isMatching = (entry1, entry2): boolean => {
       const move1 = entry1?.move;
@@ -5060,6 +4988,93 @@ function hasLinkedPremove(game: Game) {
     linkedMove = linkedMove.prev;
   }
   return false;
+}
+
+function assignLinkedPremoves(start: HEntry, first: HEntry, anchor: HEntry) {
+  let mv = start;
+
+  while(mv) {
+    if(mv.linkPremoveUnassigned)
+      mv.linkAnchor = anchor;
+
+    if(mv === first)
+      break;
+
+    mv = mv.prev;
+  }
+
+  first.linkPremoveUnassigned = false;
+  first.linkAnchor = anchor;
+}
+
+function playLinkedMove(game: Game) {
+  const linkedGame = game.linkedGame;
+  const currEntry = game.history.current();
+  const prevHEntry = game.history.prev();
+  const move = currEntry.move;
+  let equivLinkedMove: any;
+
+  if(linkedGame.premoves.length) 
+    equivLinkedMove = findEquivalentLinkedMove(prevHEntry.fen, linkedGame.premoves[linkedGame.premoves.length - 1].fen, move, false);
+
+  if(!equivLinkedMove)
+    equivLinkedMove = findEquivalentLinkedMove(prevHEntry.fen, linkedGame.history.current().fen, move, true);
+
+  if(equivLinkedMove) { 
+    let pieceMoved = false;
+
+    if(ChessHelper.isMatchingFenSquares(prevHEntry.fen, linkedGame.history.current().fen, equivLinkedMove.to)) {         
+      pieceMoved = movePiece(equivLinkedMove.from, equivLinkedMove.to, null, equivLinkedMove.piece, equivLinkedMove.promotion, linkedGame, true);
+      const currLinkedEntry = game.linkedGame.history.current();
+      currEntry.linkAnchor = currLinkedEntry;
+
+      if(pieceMoved) {
+        const first = findFirstLinkedUnassignedPremove(game);
+
+        if(first) {             
+          assignLinkedPremoves(currEntry, first, currLinkedEntry);
+          first.linkAnchor = currLinkedEntry;
+
+          currEntry.linkPremoveUnassigned = true;
+        }
+
+        currLinkedEntry.linkAnchor = first || game.history.current();   
+      }
+    }
+
+    if(!pieceMoved) {
+      game.history.current().linkPremove = true;
+      game.history.current().linkPremoveUnassigned = true;
+      addPremove(linkedGame, equivLinkedMove, currEntry);
+    }
+  }
+}
+
+function playLinkedPremove(game: any, premove: any) {
+  let pieceMoved = false;
+  const move = premove.move;
+
+  if(ChessHelper.isMatchingFenSquares(game.history.current().fen, premove.linkedMove.prev.fen, move.to)) {         
+    pieceMoved = movePiece(move.from || ChessHelper.shortToLongPieceName(move.piece), move.to, null, move.piece, move.promotion, game, !!game.linkedGame, true);
+
+    if(pieceMoved) {
+      const currMove = game.history.current();
+      const first = findFirstLinkedUnassignedPremove(game.linkedGame);
+      const currLinkedMove = game.linkedGame.history.current();
+
+      if(first)
+        assignLinkedPremoves(currLinkedMove, first, currMove);
+
+      currLinkedMove.linkAnchor = currMove;
+      currMove.linkAnchor = first || currLinkedMove;  
+
+      premove.linkedMove.linkPremove = false;
+
+      updateBoard(game, false, true, true);
+    }        
+  }
+
+  return pieceMoved;
 }
 
 function sendMove(move: any) {
