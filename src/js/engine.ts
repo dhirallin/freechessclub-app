@@ -524,6 +524,7 @@ export class EvalEngine extends Engine {
           if(EvalEngine.needsEval(this.game.linkedGame)) {
             this.game = this.game.linkedGame;
             this.evaluate();
+            this.game = this.game;
           }
         }
       }
