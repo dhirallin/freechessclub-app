@@ -6,7 +6,7 @@ import { area as d3Area, axisLeft, curveMonotoneX, line as d3Line, pointer, rang
 import { HEntry } from './history';
 import { getTurnColorFromFEN, getMoveNoFromFEN, parseMove } from './chess-helper';
 import { gotoMove } from './index';
-import { Game } from './game';
+import { Game, games } from './game';
 import { hasMultiThreading } from './utils';
 
 const SupportedCategories = ['blitz', 'lightning', 'untimed', 'standard', 'nonstandard', 'crazyhouse', 'wild/fr', 'wild/3', 'wild/4', 'wild/5', 'wild/8', 'wild/8a'];
@@ -467,13 +467,15 @@ export class EvalEngine extends Engine {
   }
 
   public evaluate() {
-    if(this._redraw)
-      $('#eval-graph-container').html('');
+    if(this.game == games.focused) {
+      if(this._redraw)
+        $('#eval-graph-container').html('');
 
-    $('#eval-graph-status').toggle(this.game.history.length() === 0);
-    if(this.game.history.length() === 0) {
-      $('#eval-graph-container').hide();
-      $('#eval-progress').hide();
+      $('#eval-graph-status').toggle(this.game.history.length() === 0);
+      if(this.game.history.length() === 0) {
+        $('#eval-graph-container').hide();
+        $('#eval-progress').hide();
+      }
     }
 
     if(this.game.history.length() === 0 || !$('#eval-graph-panel').is(':visible'))
@@ -491,7 +493,7 @@ export class EvalEngine extends Engine {
         total++;
       }
 
-      if(total < this.numGraphMoves) {
+      if(this.game === games.focused && total < this.numGraphMoves) {
         this._redraw = true;
         $('#eval-graph-container').html('');
       }
@@ -499,20 +501,31 @@ export class EvalEngine extends Engine {
       if(this.currMove) {
         this.move(this.currMove);
 
-        const progress = Math.round(100 * completed / total);
-        // update progress bar
-        $('#eval-progress .progress-bar')
-          .css('width', `${progress}%`)
-          .text(`${progress}%`)
-          .attr('aria-valuenow', progress);
-        if(total > completed + 10) {
-          $('#eval-graph-container').hide();
-          $('#eval-progress').show();
+        if(this.game === games.focused) {
+          const progress = Math.round(100 * completed / total);
+          // update progress bar
+          $('#eval-progress .progress-bar')
+            .css('width', `${progress}%`)
+            .text(`${progress}%`)
+            .attr('aria-valuenow', progress);
+          if(total > completed + 10) {
+            $('#eval-graph-container').hide();
+            $('#eval-progress').show();
+          }
         }
       }
       else {
-        $('#eval-progress').hide();
-        this.drawGraph();
+        if(this.game === games.focused) {
+          $('#eval-progress').hide();
+          this.drawGraph();
+        }
+
+        if(this.game.linkedGame) {
+          if(EvalEngine.needsEval(this.game.linkedGame)) {
+            this.game = this.game.linkedGame;
+            this.evaluate();
+          }
+        }
       }
     }
   }
@@ -859,6 +872,16 @@ export class EvalEngine extends Engine {
     };
 
     return sign * (parseEval(eval1) - parseEval(eval2));
+  }
+
+  public static needsEval(game: Game) {
+    let hEntry = game.history.first();
+    while(hEntry) {
+      if(hEntry.eval == null) 
+        return true;
+      hEntry = hEntry.next;
+    }
+    return false;
   }
 }
 
