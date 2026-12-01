@@ -3732,7 +3732,7 @@ function preMovePiece(source: any, target: any, metadata: any) {
  * @move a move object (with to, from, piece, promotion etc)
  */
 function addPremove(game: Game, move: any, linkedMove?: HEntry) {
-  const color = ChessHelper.swapColor(linkedMove?.turnColor || game.color);
+  const color = linkedMove ? ChessHelper.swapColor(linkedMove.turnColor) : game.color;
 
   let fen = game.premoves.length ? game.premoves[game.premoves.length - 1].fen : currentGameMove(game).fen;
   fen = ChessHelper.setFENTurnColor(fen, color);
@@ -3757,7 +3757,7 @@ function checkPremoves(game: Game, fen: string) {
 
   for(let i = 0; i < game.premoves.length; i++) {
     const premove = game.premoves[i];
-    const color = ChessHelper.swapColor(premove.linkedMove?.turnColor || game.color);
+    const color = premove.linkedMove ? ChessHelper.swapColor(premove.linkedMove.turnColor) : game.color;
     fen = ChessHelper.setFENTurnColor(fen, color);
     let moveFen = parseGameMove(game, fen, premove.move, true);
     if(!moveFen) { // Remove impossible premove and all following premoves
