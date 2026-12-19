@@ -4354,6 +4354,8 @@ export function setGameWithFocus(game: Game) {
       const engineRunning = games.focused.engineRunning;
       stopEngine();
       games.focused.engineRunning = engineRunning;
+      if(games.focused.linkedGame)
+        games.focused.linkedGame.engineRunning = engineRunning;
     }
 
     games.focused = game;
